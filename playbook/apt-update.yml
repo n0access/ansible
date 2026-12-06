@@ -14,8 +14,15 @@
             msg: "APT update failed on {{ inventory_hostname }}: {{ ansible_failed_result.msg | default('Unknown error') }}"
 
 
-- name: Update flatpak if available
-      command: flatpak update -y
-      register: flatpak_result
-      failed_when: false
-      changed_when: "'Nothing to do.' not in flatpak_result.stdout"  
+
+        - name: Check if flatpak is installed
+          ansible.builtin.command: which flatpak
+          register: flatpak_bin
+          changed_when: false
+          failed_when: false
+
+        - name: Update flatpak if available
+          command: flatpak update -y
+          register: flatpak_result
+          failed_when: false
+          changed_when: "'Nothing to do.' not in flatpak_result.stdout"  
