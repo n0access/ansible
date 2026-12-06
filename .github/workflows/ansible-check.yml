@@ -1,0 +1,31 @@
+name: Ansible Syntax Check
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Ansible
+        run: pip install ansible-core
+
+      - name: Run syntax check on all playbooks
+        run: |
+          for file in playbook/*.yml playbook/*.yaml; do
+            if [ -f "$file" ]; then
+              echo "Checking $file..."
+              ansible-playbook --syntax-check -i "localhost," "$file"
+            fi
+          done
