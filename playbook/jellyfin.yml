@@ -1,21 +1,31 @@
 ---
-- name: Deploy Jellyfin Docker Container with Env Variables
+- name: Deploy Jellyfin docker container with Env vars
   hosts: m2
   become: true
 
   tasks:
     - name: Clone Jellyfin Docker Compose from GitHub
-      git:
+      ansible.builtin.git:
         repo: https://github.com/n0access/dockers.git
         dest: /home/ken/project/
-      register: git_clone
+        version: main
+
+    - name: Ensure deploy directory exists
+      ansible.builtin.file:
+        path: /home/ken/project/deploy
+        state: directory
+        mode: "0755"
 
     - name: Copy Docker Compose file to deploy directory
-      command: cp /home/ken/project/jellyfin/docker-compose.yml /home/ken/project/deploy/
+      ansible.builtin.copy:
+        src: /home/ken/project/jellyfin/docker-compose.yml
+        dest: /home/ken/project/deploy/docker-compose.yml
+        remote_src: true
+        mode: "0644"
 
-    
     - name: Deploy Jellyfin Docker container
-      community.general.docker_compose:
+      community.docker.docker_compose_v2:
         project_src: /home/ken/project/deploy/
         state: present
-        env_file: /home/ken/project/deploy/m2.env
+        env_files:
+          - /home/ken/project/deploy/m2.env
