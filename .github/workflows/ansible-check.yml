@@ -1,4 +1,4 @@
-name: Ansible Syntax Check
+name: Ansible CI
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 jobs:
-  syntax-check:
+  syntax-and-lint:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -18,14 +18,43 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Install Ansible
-        run: pip install ansible-core
+      - name: Install Ansible and ansible-lint
+        run: pip install ansible-core ansible-lint
 
-      - name: Run syntax check on all playbooks
+      - name: Syntax check all playbooks
         run: |
           for file in playbook/*.yml playbook/*.yaml; do
             if [ -f "$file" ]; then
-              echo "Checking $file..."
+              echo "Syntax checking $file..."
               ansible-playbook --syntax-check -i "localhost," "$file"
             fi
           done
+
+      - name: Lint all playbooks
+        run: ansible-lint playbook/
+
+  test-run:
+    runs-on: ubuntu-latest
+    needs: syntax-and-lint
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Start disposable Debian test container
+        run: |
+          docker run -d --name test-debian debian:12 sleep infinity
+          docker exec test-debian apt-get update
+          docker exec test-debian apt-get install -y python3 sudo
+
+      - name: Install Ansible and Docker connection plugin
+        run: |
+          pip install ansible-core
+          ansible-galaxy collection install community.docker
+
+      - name: Run apt-update playbook against test container
+        run: |
+          ansible-playbook \
+            -i "test-debian," \
+            -c community.docker.docker \
+            playbook/apt-update.yml \
+            -e auto_reboot=false
