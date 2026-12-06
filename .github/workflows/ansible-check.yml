@@ -21,6 +21,9 @@ jobs:
       - name: Install Ansible
         run: pip install ansible-core
 
+      - name: Install Galaxy collections
+        run: ansible-galaxy collection install -r collections/requirements.yml
+
       - name: Run syntax check on all playbooks
         run: |
           for file in playbook/*.yml playbook/*.yaml; do
