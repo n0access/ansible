@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 jobs:
-  syntax-check:
+  syntax-and-lint:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
