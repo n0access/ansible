@@ -1,0 +1,82 @@
+---
+# Update Home Assistant Core (incl. Frontend) via the HA REST API.
+#
+- name: Update Home Assistant Core
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    ha_url: "http://homeassistant.local:8123"
+    ha_token: "{{ lookup('ansible.builtin.env', 'HA_TOKEN') }}"
+    ha_entity: "update.home_assistant_core_update"
+    ha_backup: true
+    ha_dry_run: false
+    ha_wait_delay: 10
+    ha_wait_retries: 60         # 10 min total
+    ha_headers:
+      Authorization: "Bearer {{ ha_token }}"
+      Content-Type: "application/json"
+
+  tasks:
+    - name: Fail if HA_TOKEN is not set
+      ansible.builtin.assert:
+        that: ha_token | length > 0
+        fail_msg: "Set HA_TOKEN env var (Semaphore Environment) or pass -e ha_token=..."
+
+    - name: Check Home Assistant Core update state
+      ansible.builtin.uri:
+        url: "{{ ha_url }}/api/states/{{ ha_entity }}"
+        headers: "{{ ha_headers }}"
+        return_content: true
+      register: ha_before
+      no_log: true
+
+    - name: Show Core update status
+      ansible.builtin.debug:
+        msg: >-
+          Home Assistant Core: {{ ha_before.json.attributes.installed_version }}
+          {{ '-> ' ~ ha_before.json.attributes.latest_version if ha_before.json.state == 'on' else '(already up to date)' }}
+
+    - name: Stop if no update pending or dry run
+      ansible.builtin.meta: end_play
+      when: ha_before.json.state != 'on' or ha_dry_run | bool
+
+    - name: Install Home Assistant Core update
+      ansible.builtin.uri:
+        url: "{{ ha_url }}/api/services/update/install"
+        method: POST
+        headers: "{{ ha_headers }}"
+        body_format: json
+        body:
+          entity_id: "{{ ha_entity }}"
+          backup: "{{ ha_backup | bool }}"
+        timeout: 600
+        status_code: [200, 201, -1]   # -1: connection dropped by Core restart
+      no_log: true
+
+    - name: Wait for Home Assistant Core to finish updating and restart
+      ansible.builtin.uri:
+        url: "{{ ha_url }}/api/states/{{ ha_entity }}"
+        headers: "{{ ha_headers }}"
+        return_content: true
+        timeout: 10
+      register: ha_after
+      until: >-
+        ha_after.status | default(0) == 200 and
+        ha_after.json.state == 'off' and
+        not (ha_after.json.attributes.in_progress | default(false))
+      retries: "{{ ha_wait_retries }}"
+      delay: "{{ ha_wait_delay }}"
+      failed_when: false
+      no_log: true
+
+    - name: Verify Core update succeeded
+      ansible.builtin.assert:
+        that:
+          - ha_after.status | default(0) == 200
+          - ha_after.json.state == 'off'
+        fail_msg: "Home Assistant Core did not finish updating (still pending or HA unreachable)."
+
+    - name: Show updated Core version
+      ansible.builtin.debug:
+        msg: "Home Assistant Core is now at {{ ha_after.json.attributes.installed_version }}"
